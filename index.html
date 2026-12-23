@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Head Clash</title>
 <meta name="claude:search" content="Head Clash est un jeu de foot 1 contre 1 vu de côté, avec des personnages à grosse tête. On joue contre l'ordinateur, en tournoi de 8 ou à deux sur le même écran, au clavier ou au doigt. Style cartoon, super tirs, bonus, stades et personnages à débloquer. Big head soccer game in French.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M0 0h36L26 26l12 6-14 32H0z' fill='%23ff5a2b'/%3E%3Cpath d='M36 0h28v64H24l14-32-12-6z' fill='%231478f0'/%3E%3Cpath d='M32 5l7 16 17-3-10 14 10 14-17-3-7 16-7-16-17 3 10-14L8 18l17 3z' fill='%23ffd21f' stroke='%231b1436' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#1b1436">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -106,6 +107,9 @@ h1,h2,h3{font-weight:400;line-height:1.05}
 .aide h2{font-size:32px;margin-bottom:4px}
 kbd{font:inherit;display:inline-block;background:#fff;border:4px solid var(--ink);border-bottom-width:8px;border-radius:10px;min-width:44px;text-align:center;padding:0 8px;line-height:1.2}
 .aide p{margin-bottom:6px}
+#scene #tim-acc{left:calc(20px + var(--sl))!important;top:calc(20px + var(--st))!important;transform-origin:0 0;transform:scale(var(--badge,1))}
+#scene:not([data-ecran=accueil]) #tim-acc{display:none}
+#scene #tim-acc button{min-height:0;box-shadow:none;transform:none}#scene #tim-acc .b{width:auto}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -294,6 +298,7 @@ function dispose(){
   const m=V.rot?[px('paddingRight'),px('paddingBottom'),px('paddingLeft'),px('paddingTop')]:[px('paddingTop'),px('paddingRight'),px('paddingBottom'),px('paddingLeft')];
   [V.st,V.sr,V.sb,V.sl]=[m[0]-V.oy,m[1]-V.ox,m[2]-V.oy,m[3]-V.ox].map(v=>Math.max(0,v/V.s));
   ['st','sr','sb','sl'].forEach(k=>scene.style.setProperty('--'+k,V[k]+'px'));
+  scene.style.setProperty('--badge',Math.max(1,1/V.s));
   V.K=Math.min(V.s*Math.min(devicePixelRatio||1,2),2560/V.W);
   canvas.width=Math.round(V.W*V.K);canvas.height=Math.round(V.H*V.K);
   V.ver++;placeBoutons();
@@ -1337,7 +1342,7 @@ const btnSon=()=>`<button class="rond" data-a="son" aria-label="${SAVE.muet?'Act
 const tete=(titre,retour)=>`<div class="tete"><button class="rond" data-a="${retour}" data-retour aria-label="Retour">${ICO.retour}</button><h1>${titre}</h1><div class="pieces" aria-label="Pièces"><i></i>${SAVE.pieces}</div>${btnSon()}</div>`;
 const mini='<i class="mini"></i>';
 const Choix={mode:'rapide',niveau:'moyen',j:0,vue:'brasero',vueS:'rue'};
-function affiche(nom,html){G.ecran=nom;ui.innerHTML=html;peintUI()}
+function affiche(nom,html){G.ecran=nom;scene.dataset.ecran=nom;ui.innerHTML=html;peintUI()}
 function basculeSon(){Son.reveille();Son.muet(!SAVE.muet);for(const b of $$('[data-a=son]',ui)){b.innerHTML=SAVE.muet?ICO.muet:ICO.son;b.setAttribute('aria-label',SAVE.muet?'Activer le son':'Couper le son')}}
 
 function peintUI(){
@@ -1377,8 +1382,7 @@ const ECRANS={
     if(anim||G.ecran===''||!Accueil.pret())Accueil.debut(anim||G.ecran==='');else Accueil.debut(false);
     affiche('accueil',`<div class="ecran accueil"><button class="gros j" data-a="modes">Jouer</button>
       <div class="ligne"><button data-a="collection">Personnages</button><button data-a="stats">Statistiques</button><button data-a="aide">Comment jouer</button></div></div>
-      <div class="coin" style="pointer-events:auto"><div class="pieces" aria-label="Pièces"><i></i>${SAVE.pieces}</div>${btnSon()}</div>
-      ${document.fullscreenEnabled&&V.tactile?`<div class="coin g" style="pointer-events:auto"><button class="rond" data-a="plein" aria-label="Plein écran">${ICO.plein}</button></div>`:''}`);
+      <div class="coin" style="pointer-events:auto"><div class="pieces" aria-label="Pièces"><i></i>${SAVE.pieces}</div>${document.fullscreenEnabled&&V.tactile?`<button class="rond" data-a="plein" aria-label="Plein écran">${ICO.plein}</button>`:''}${btnSon()}</div>`);
   },
   modes(){
     if(G.match){G.match=null;Cmd.vide()}
@@ -1557,6 +1561,9 @@ function image(ts){
 let attente=0;
 function redim(){dispose();clearTimeout(attente);attente=setTimeout(()=>{dispose();if(G.ecran&&G.ecran!=='match')peintUI()},180)}
 addEventListener('resize',redim);addEventListener('orientationchange',redim);
+// Sur Vortex Games, le badge de profil est placé dans la scène : il tourne avec elle et ne s'affiche qu'à l'accueil
+function accueilleBadge(){const b=document.getElementById('tim-acc');if(b&&b.parentNode!==scene)scene.append(b)}
+addEventListener('DOMContentLoaded',()=>setTimeout(accueilleBadge));
 dispose();
 ECRANS.accueil(true);
 (document.fonts?.load?document.fonts.load('40px HC'):Promise.resolve()).catch(()=>{}).then(()=>{Decor.cle='';for(const k in vign)delete vign[k];requestAnimationFrame(t=>{avantT=t;image(t)})});
