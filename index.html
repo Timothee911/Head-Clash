@@ -787,6 +787,7 @@ const Decor={
     const cle=id+V.ver;if(cle===this.cle)return;this.cle=cle;
     this.gy=V.tactile?V.H-168-V.sb*.6:V.H-118;
     const mk=(w,h)=>{const cv=document.createElement('canvas');cv.width=Math.ceil(w*V.K);cv.height=Math.ceil(h*V.K);const c=cv.getContext('2d');c.scale(V.K,V.K);return[cv,c]};
+    this.py=Math.round((this.gy-78)*V.K)/V.K;
     let c;[this.fond,c]=mk(V.W,V.H);const rangs=peintStade(c,V.W,V.H,this.gy,id);
     [this.pan,c]=mk(V.W,60);peintPanneaux(c,V.W,id==='nuit');
     this.spr=spritesFoule(V.K,id);
@@ -859,7 +860,7 @@ function engagement(m){
   m.balles=[nouvBallon(TL/2,150)];m.der=-1;m.etat='pret';m.te=0;m.bonus&&(m.bonus.vie=Math.min(m.bonus.vie,4));
 }
 const barre=(m,i)=>SOL-m.hBut[i];
-const eclat=(m,o)=>{if(m.part.length<420)m.part.push({vx:0,vy:0,g:0,vie:.5,max:o.vie||.5,t:6,rot:0,vr:0,type:'rond',...o})};
+const eclat=(m,o)=>{if(m.part.length<(V.leger?130:420))m.part.push({vx:0,vy:0,g:0,vie:.5,max:o.vie||.5,t:6,rot:0,vr:0,type:'rond',...o})};
 function gerbe(m,x,y,n,col,v=300,o={}){for(let i=0;i<n;i++){const a=rnd(TAU),k=rnd(.3,1)*v;eclat(m,{x,y,vx:Math.cos(a)*k,vy:Math.sin(a)*k,col:Array.isArray(col)?pick(col):col,vie:rnd(.3,.7),t:rnd(4,9),...o})}}
 function texte(m,s,x,y,col='#fff',t=54,vie=1){m.textes.push({s,x:clamp(x,190,TL-190),y,col,t,vie,max:vie})}
 function onde(m,x,y,col,r=120){m.anneaux.push({x,y,col,r,t:0})}
@@ -1445,12 +1446,15 @@ function dessineMatch(c,m,t){
   Decor.prepare(m.stade);
   const W=V.W,H=V.H,ox=(W-TL)/2,oy=Decor.gy-SOL,cam=m.cam;
   let z=1,cx=W/2,cy=H/2;const b=m.balles[0];
-  if(m.etat==='but'&&m.te<1.9){z=1.22;cx=m.butX+ox;cy=SOL-120+oy}else if(m.arret>0&&b){z=1.16;cx=m.p[m.banniere?.c||0].x+ox;cy=SOL-140+oy}
+  if(V.leger);else if(m.etat==='but'&&m.te<1.9){z=1.22;cx=m.butX+ox;cy=SOL-120+oy}else if(m.arret>0&&b){z=1.16;cx=m.p[m.banniere?.c||0].x+ox;cy=SOL-140+oy}
   const v=1-Math.exp(-G.dt*(z>1?7:5));if(!cam.pret||cam.W!==W){Object.assign(cam,{z:1,x:W/2,y:H/2,pret:1,W})}cam.z=lerp(cam.z,z,v);cam.x=lerp(cam.x,z>1?cx:W/2,v);cam.y=lerp(cam.y,z>1?cy:H/2,v);
-  const hw=W/2/cam.z,hh=H/2/cam.z,X=clamp(cam.x,hw,W-hw),Y=clamp(cam.y,hh,H-hh),q=CALME?0:m.secousse;
-  c.save();c.translate(W/2,H/2);c.scale(cam.z*(1+q*.0012),cam.z*(1+q*.0012));c.translate(-X+rnd(-q,q)*.5,-Y+rnd(-q,q)*.5);
+  // Au repos, la caméra se cale exactement : sinon toute l'image serait recalculée, et un peu floue, jusqu'à la fin du match
+  if(z===1&&Math.abs(cam.z-1)<.004){cam.z=1;cam.x=W/2;cam.y=H/2}
+  const hw=W/2/cam.z,hh=H/2/cam.z,X=clamp(cam.x,hw,W-hw),Y=clamp(cam.y,hh,H-hh),q=CALME||m.secousse<.8?0:m.secousse,net=v=>Math.round(v*V.K)/V.K;
+  c.save();if(cam.z===1)c.translate(net(rnd(-q,q)*.5),net(rnd(-q,q)*.5));   // secousse au pixel près ; les bords gardent l'image précédente
+  else{c.translate(W/2,H/2);c.scale(cam.z*(1+q*.0012),cam.z*(1+q*.0012));c.translate(-X+rnd(-q,q)*.5,-Y+rnd(-q,q)*.5)}
   c.drawImage(Decor.fond,0,0,Decor.fond.width/V.K,Decor.fond.height/V.K);Decor.vie(c,t,m);Decor.public(c,t,m.joie);
-  c.drawImage(Decor.pan,0,Decor.gy-78,W,60);
+  c.drawImage(Decor.pan,0,Decor.py,Decor.pan.width/V.K,Decor.pan.height/V.K);
   if(m.stade==='nuit'&&m.joie>.2)for(let i=0;i<5;i++)if(Math.random()<.3){const g=pick(Decor.gens);etoile(c,g.x,g.y-20,15,'#fff',0,rnd(3))}
   c.save();c.translate(ox,oy);
   for(const i of[0,1])dessineBut(c,m,i,false,t);
@@ -1577,8 +1581,8 @@ const Accueil={
     const W=V.W,H=V.H,avant=this.t;this.t+=dt;const t=this.t,T=G.t;
     if(avant<.62&&t>=.62)this.impact();
     this.secousse*=Math.exp(-6*dt);this.boum=Math.max(0,this.boum-dt*2.2);
-    const q=CALME?0:this.secousse;Decor.prepare(SAVE.stade);
-    c.save();c.translate(rnd(-q,q),rnd(-q,q));c.drawImage(Decor.fond,0,0,Decor.fond.width/V.K,Decor.fond.height/V.K);Decor.vie(c,T,null);Decor.public(c,T,this.boum*.8);c.drawImage(Decor.pan,0,Decor.gy-78,W,60);
+    const q=CALME||this.secousse<.8?0:this.secousse,net=v=>Math.round(v*V.K)/V.K;Decor.prepare(SAVE.stade);
+    c.save();c.translate(net(rnd(-q,q)),net(rnd(-q,q)));c.drawImage(Decor.fond,0,0,Decor.fond.width/V.K,Decor.fond.height/V.K);Decor.vie(c,T,null);Decor.public(c,T,this.boum*.8);c.drawImage(Decor.pan,0,Decor.py,Decor.pan.width/V.K,Decor.pan.height/V.K);
     c.fillStyle=deg(c,0,0,0,H,'rgba(10,28,76,.5)','rgba(10,28,76,.12)','rgba(10,28,76,.1)','rgba(10,28,76,.62)');c.fillRect(-30,-30,W+60,H+60);
     const S=Math.min(2.15,W*.27/160),sol=H-58-V.sb*.5,repos=Math.max(W*.135,V.sl*.6+130),contact=W/2-46*S,HT=84*S;let k,saut=0;
     if(t<.62)k=lerp(-1.1,1,(t/.62)**1.6),saut=Math.sin(clamp((t-.2)/.62,0,1)*Math.PI*.82)*90;else if(t<1.5){const e=(t-.62)/.88;k=1-(1-(1-e)**3);saut=Math.sin(Math.min(1,.3+e*.75)*Math.PI)*110}else k=0;
@@ -1857,16 +1861,19 @@ function echap(){if(G.ecran==='match')pause();else if(G.ecran==='pause')ACTIONS.
 /* Résolution : elle baisse d'un cran si l'appareil ne suit pas, au moment où cela se voit le moins.
    Si baisser ne change rien (écran bridé à 30 images par seconde par l'économie d'énergie), on revient à la netteté d'origine. */
 const Q={crans:[1,.8,.64],i:0,n:0,s:0,avant:0,fixe:false,attend:false,
-  lit(){try{const v=JSON.parse(localStorage.getItem('headclash.q'));if(v&&v.i>0&&v.i<3&&Date.now()-v.d<6048e5){this.i=v.i|0;V.q=this.crans[this.i]}}catch(e){/* rien d'enregistré */}},
+  lit(){try{const v=JSON.parse(localStorage.getItem('headclash.q'));if(v&&v.i>0&&v.i<3&&Date.now()-v.d<6048e5){this.i=v.i|0;V.q=this.crans[this.i];V.leger=true}}catch(e){/* rien d'enregistré */}},
   ecrit(){try{localStorage.setItem('headclash.q',JSON.stringify({i:this.i,d:Date.now()}))}catch(e){/* stockage bloqué */}},
-  pose(i){this.i=i;V.q=this.crans[i];this.n=-20;this.s=0;dispose()},
+  pose(i){this.i=i;V.q=this.crans[i];V.leger=i>0;this.n=-20;this.s=0;dispose()},
+  // b : images pendant les zooms de caméra ; si elles seules traînent, on se passe du zoom
+  bn:0,bs:0,
   mesure(ms,m){
-    if(this.fixe||ms>250||m.etat==='pret')return;
-    if(this.attend){if(m.etat==='but'||m.arret>0||this.moy>30){this.attend=false;this.avant=this.moy;this.pose(this.i+1)}return}
-    if(++this.n<=0)return;this.s+=ms;if(this.n<90)return;
+    if(ms>250||this.fixe)return;
+    if(m.cam.z>1.02){this.bn++;this.bs+=ms}else if(this.bn>30){if(this.bs/this.bn>20.5)V.leger=true;this.bn=this.bs=0}
+    if(this.attend){if(m.etat==='but'||m.arret>0||this.moy>45){this.attend=false;this.avant=this.moy;this.pose(this.i+1)}return}
+    if(m.etat!=='jeu'||m.arret>0||++this.n<=0)return;this.s+=ms+(ms>25?25:0);if(this.n<120&&(this.s<3000||this.n<30))return;   // une image en retard compte double
     const moy=this.moy=this.s/this.n;this.n=this.s=0;
     if(this.avant){if(moy>this.avant*.92){this.fixe=true;this.avant=0;this.pose(this.i-1);this.ecrit();return}this.avant=0;this.ecrit()}
-    if(moy>20.5&&this.i<2)this.attend=true;
+    if(moy>23&&this.i<2)this.attend=true;
   }};
 let avantT=0,avantU=0,rangU=0;
 function image(ts){
