@@ -313,7 +313,8 @@ function dispose(){
   ['st','sr','sb','sl'].forEach(k=>scene.style.setProperty('--'+k,V[k]+'px'));
   scene.style.setProperty('--badge',Math.max(1,1/V.s));
   V.K=Math.min(V.s*Math.min(devicePixelRatio||1,2),2560/V.W)*V.q;
-  const cw=Math.round(V.W*V.K),ch=Math.round(V.H*V.K),cle=[cw,ch,V.st,V.sb,V.tactile]+'';
+  placeTerrain();
+  const cw=Math.round(V.W*V.K),ch=Math.round(V.H*V.K),cle=[cw,ch,V.st,V.sb,TL,V.tactile]+'';
   if(cle!==V.cle){V.cle=cle;canvas.width=cw;canvas.height=ch;V.ver++}   // même taille : rien à repeindre
   placeBoutons();
 }
@@ -348,7 +349,7 @@ function placeBoutons(){
     const y=H-86-sb*.6;
     add(0,'g',sl+94,y,74);add(0,'d',sl+262,y,74);
     add(0,'t',W-sr-94,y,78);add(0,'h',W-sr-262,y,72);
-    if((W-1280)/2+sr>=130)add(0,'s',W-sr-76,y-160,62);else add(0,'s',W-sr-412,y,64);
+    add(0,'s',W-sr-416,y,66);   // à côté de Saut : au-dessus de Tir, il cacherait le but
   }
   Cmd.boutons=L;
 }
@@ -834,13 +835,19 @@ const Decor={
 };
 
 /* ---------- 9. Moteur du match ----------
-   Repère du terrain : 1280 de large, sol à y = SOL, plafond à y = 0. Le joueur 0 attaque à droite.
+   Repère du terrain : TL de large (1280 à 1480 selon l'écran, pour que les buts soient près des bords), sol à y = SOL, plafond à y = 0. Le joueur 0 attaque à droite.
    Le ballon est une vraie sphère creuse : masse, vitesse et rotation (w, en radians par seconde).
    Tous les contacts passent par la même fonction (choc) : rebond, frottement et effet s'y échangent. */
-const TL=1280,SOL=560,PROF=84,HBUT=190,HGRAND=275,RB=22,VMAX=1750,WMAX=42,GRAV=1240,GRAVJ=2350;
+let TL=1280;
+const SOL=560,PROF=84,HBUT=190,HGRAND=275,RB=22,VMAX=1750,WMAX=42,GRAV=1240,GRAVJ=2350;
 const AIR=.00016,MAGNUS=.017;            // freinage de l'air (en v²) et force due à la rotation
 const RBAR=8,TOIT=30,FILET=30;           // barre transversale, pente du toit du but, plan du filet
 const G={ecran:'',match:null,t:0};
+// Recalculé quand l'écran change ; un match en cours est étiré avec le terrain
+function placeTerrain(){
+  const a=TL,m=G.match;TL=Math.round(clamp(V.W-2*Math.max(16,.45*Math.max(V.sl,V.sr)),1280,1480));
+  if(m&&a!==TL){const k=TL/a;for(const o of[...m.p,...m.balles,...(m.bonus?[m.bonus]:[])])o.x*=k;for(const b of m.balles){b.traine=[];if(b.sup&&b.sup.px)b.sup.px*=k}}
+}
 const nouvBallon=(x,y)=>({x,y,vx:0,vy:0,w:0,r:RB,rot:0,plat:0,sup:null,grand:0,cache:0,absent:false,vie:0,extra:false,traine:[],tc:9,sansTouche:0,anc:{x,y,t:0},pince:0});
 function nouvJoueur(c,id,ia){
   return{c,m:7+PERSOS[id].puis*1.5+(5-PERSOS[id].vit)*.8,dir:c?-1:1,id,ia,x:0,y:SOL,vx:0,vy:0,sol:true,cmd:{g:0,d:0,h:0,t:0,s:0},tampon:{h:0,t:0,s:0},tir:-1,tirCd:0,parade:0,vus:new Set(),
@@ -851,12 +858,12 @@ function nouvJoueur(c,id,ia){
 function nouvMatch(o){
   const m={...o,p:[nouvJoueur(0,o.persos[0],o.ia0||null),nouvJoueur(1,o.persos[1],o.mode==='duel'?null:NIVEAUX[o.niveau])],
     balles:[],score:[0,0],temps:60,or:false,orT:0,etat:'pret',te:0,duree:2.4,hBut:[HBUT,HBUT],grand:[0,0],bonus:null,bonusT:rnd(6,10),der:-1,
-    part:[],textes:[],anneaux:[],secousse:0,arret:0,ralenti:0,vit:1,banniere:null,joie:0,filet:[0,0],filetY:[SOL-80,SOL-80],cam:{z:1,x:TL/2,y:SOL-200},st:STADES[o.stade],fini:false,engage:0,compte:4,chocCd:0};
+    part:[],textes:[],anneaux:[],secousse:0,arret:0,ralenti:0,vit:1,banniere:null,joie:0,filet:[0,0],filetY:[SOL-80,SOL-80],pousse:[0,0],cam:{z:1,x:TL/2,y:SOL-200},st:STADES[o.stade],fini:false,engage:0,compte:4,chocCd:0};
   if(o.persos[0]===o.persos[1])m.p[1].col=PERSOS[o.persos[1]].alt;
   engagement(m);return m;
 }
 function engagement(m){
-  for(const p of m.p)Object.assign(p,{x:p.c?TL-310:310,y:SOL,vx:0,vy:0,sol:true,tir:-1,tirCd:0,parade:0,charge:0,sonne:0,gele:0,vole:0,recul:0,brule:0,joie:0,ecrase:0,tampon:{h:0,t:0,s:0}});
+  for(const p of m.p)Object.assign(p,{x:Math.round(p.c?TL*.758:TL*.242),y:SOL,vx:0,vy:0,sol:true,tir:-1,tirCd:0,parade:0,charge:0,sonne:0,gele:0,vole:0,recul:0,brule:0,joie:0,ecrase:0,tampon:{h:0,t:0,s:0}});
   m.balles=[nouvBallon(TL/2,150)];m.der=-1;m.etat='pret';m.te=0;m.bonus&&(m.bonus.vie=Math.min(m.bonus.vie,4));
 }
 const barre=(m,i)=>SOL-m.hBut[i];
@@ -962,8 +969,8 @@ function lanceSuper(p,b,m){
   // onde de choc : l'adversaire collé au tireur est écarté, le ballon ne démarre jamais dans un corps
   const o=m.p[1-p.c],gR=type==='geant'?58:RB;
   if((o.x-p.x)*d>-20&&(o.x-b.x)*d<52+gR){
-    o.x=b.x+d*(54+gR);bordeJoueur(o);o.vx=d*260;o.recul=.15;o.vole=0;
-    if((o.x-b.x)*d<52+gR){b.x=o.x-d*(54+gR);if((b.x-p.x)*d<52+b.r){p.x=b.x-d*(52+b.r);bordeJoueur(p)}}
+    o.x=b.x+d*(54+gR);bordeJoueur(o,m);o.vx=d*260;o.recul=.15;o.vole=0;
+    if((o.x-b.x)*d<52+gR){b.x=o.x-d*(54+gR);if((b.x-p.x)*d<52+b.r){p.x=b.x-d*(52+b.r);bordeJoueur(p,m)}}
   }
   b.sup={type,c:p.c,dir:d,t:0,k:1,phase:0,g:0};b.w=d*18;b.grand=0;b.cache=0;b.traine=[];
   vise(b,m,{feu:1400,glace:1020,invisible:860,zigzag:820,triple:930,tornade:640,geant:800,tele:900}[type]);
@@ -1083,11 +1090,28 @@ function pasJoueur(p,m,h){
   // relâcher le saut tôt donne un petit saut
   p.vy+=(p.vole>0?1500:GRAVJ*(!p.ia&&p.vy<-200&&!c.h&&libre?1.7:1))*h;p.x+=p.vx*h;p.y+=p.vy*h;
   if(p.y>=SOL){if(!p.sol&&p.vy>300)p.ecrase=.12;p.y=SOL;p.vy=0;p.sol=true;if(p.vole>0){p.vole=0;p.sonne=.35}}else p.sol=false;
-  bordeJoueur(p);
+  bordeJoueur(p,m);
   if(p.sol)p.pas+=p.vx*p.dir*h*.045;
 }
-const XMIN=PROF+34;
-function bordeJoueur(p){if(p.x<XMIN){p.x=XMIN;if(p.vx<0)p.vx=0}else if(p.x>TL-XMIN){p.x=TL-XMIN;if(p.vx>0)p.vx=0}if(p.y>SOL)p.y=SOL}
+/* Limites du terrain. Debout, un joueur passe sous la barre et va jusqu'au fond de la cage, contre le filet.
+   La barre est ronde et solide pour sa tête, le toit l'empêche de sauter à travers ; au-dessus du but, il reste devant. */
+const XMIN=PROF+34,XFOND=50,RCOGNE=52;
+function bordeJoueur(p,m){
+  if(p.y>SOL)p.y=SOL;
+  const i=p.x>TL/2?1:0,s=i?-1:1,h=barre(m,i);let X=i?TL-p.x:p.x;if(X>PROF+RCOGNE)return;
+  let ty=p.y-84;const vx=p.vx*s;
+  if(ty<h-20){if(X<XMIN){X=XMIN;if(vx<0)p.vx=0}}
+  else if(X<XFOND){X=XFOND;if(vx<0)p.vx=0}
+  let nx=0,ny=0,pen=0;
+  if(X<=PROF){pen=h+RCOGNE-ty;ny=1}
+  else{const dx=X-PROF,dy=ty-h,d=Math.hypot(dx,dy)||.01;pen=RCOGNE-d;nx=dx/d;ny=dy/d}
+  if(pen>0){
+    X+=nx*pen;p.y=Math.min(SOL,p.y+ny*pen);
+    const vn=p.vx*s*nx+p.vy*ny;
+    if(vn<0){p.vx-=vn*nx*s;p.vy-=vn*ny;if(vn<-450&&m.etat==='jeu'){p.ecrase=.12;m.secousse=Math.max(m.secousse,3);Son.joue('poteau',.4)}}
+  }
+  p.x=i?TL-X:X;
+}
 /* Joueurs entre eux : têtes et bustes sont des cercles, le plus gros recouvrement est résolu en tenant compte des masses. */
 function entreJoueurs(m,h){
   const[a,b]=m.p;m.chocCd-=h;if(a.vole>0||b.vole>0||Math.abs(a.x-b.x)>110||Math.abs(a.y-b.y)>140)return;
@@ -1113,7 +1137,7 @@ function entreJoueurs(m,h){
         const x=(a.x+b.x)/2,y=(a.y+b.y)/2-84;Son.joue('choc');m.secousse=10;onde(m,x,y,'#ffd257',110);gerbe(m,x,y,12,['#ffd257','#fff'],380,{type:'etoile'});texte(m,'CLASH !',x,y-90,'#ffd257',56,.7);
       }
     }
-    bordeJoueur(a);bordeJoueur(b);
+    bordeJoueur(a,m);bordeJoueur(b,m);
     // contre un bord, c'est l'autre qui cède la place
     if(k===0)continue;
   }
@@ -1165,7 +1189,7 @@ function pasBallon(b,m,h){
         const[x,y,q]=pointProche(b,p,t),dx=b.x-x,dy=b.y-y,d=Math.hypot(dx,dy)||.01,pen=q+b.r-d;
         if(pen>.05){reste=true;const s=Math.abs(dx)<2?(p.x<TL/2?-1:1):sgn(dx);
           if(dy>0&&!p.sol){p.y-=pen*dy/d;if(p.vy>0)p.vy=Math.min(p.vy,-60)}
-          p.x-=s*pen*Math.max(.35,Math.abs(dx)/d);bordeJoueur(p)}
+          p.x-=s*pen*Math.max(.35,Math.abs(dx)/d);bordeJoueur(p,m)}
       }
     }
     if(!reste)break;
@@ -1235,7 +1259,7 @@ function avance(m,dt){
   if(m.arret>0){m.arret-=dt;if(m.banniere)m.banniere.t+=dt;particules(m,dt*.35);return}
   m.banniere=null;
   let k=1;if(m.ralenti>0){m.ralenti-=dt;k=m.vit}
-  m.te+=dt;const d=dt*k;for(let i=0;i<2;i++)m.filet[i]*=Math.exp(-3.2*d);particules(m,m.etat==='but'?Math.max(d,dt*.6):d);
+  m.te+=dt;const d=dt*k;for(let i=0;i<2;i++){m.filet[i]*=Math.exp(-3.2*d);let q=0;for(const p of m.p)q=Math.max(q,clamp((78-(i?TL-p.x:p.x))/28,0,1));q=lerp(m.pousse[i],q,1-Math.exp(-14*d));m.pousse[i]=q<.01?0:q}particules(m,m.etat==='but'?Math.max(d,dt*.6):d);
   if(m.etat==='pret'){
     const n=Math.ceil((m.duree-m.te)/.6);
     if(m.duree>2&&n!==m.compte&&n>0){m.compte=n;if(n<=3)Son.joue('bip')}
@@ -1313,7 +1337,7 @@ function reflechit(p,m,h){
     if(p.charge>0)cible=X-40;
     const B=m.bonus;if(B&&!attaque&&Math.abs(u(B.x)-mu)<260&&Math.random()<N.agr){cible=u(B.x);if(Math.abs(u(B.x)-mu)<60&&SOL-B.y>150)saut=true}
   }
-  cible=clamp(cible+a.err*(Math.abs(du)<120?.35:1),XMIN,TL-XMIN);
+  cible=clamp(cible+a.err*(Math.abs(du)<120?.35:1),du<-14?XFOND:XMIN,TL-XMIN);
   const e=cible-mu,av=e>16,ar=e<-16;c.d=+(p.dir>0?av:ar);c.g=+(p.dir>0?ar:av);
   if(du>-10&&du<100+b.r&&haut<128+b.r&&Math.random()<N.tir)p.tampon.t=.05;
   if(du<-12&&du>-88&&haut<90&&Math.random()<N.tir*.6)p.tampon.t=.05;
@@ -1381,12 +1405,12 @@ function dessineBallon(c,b,t,m){
 function tube(c,x0,y0,x1,y1,w,col){c.lineCap='round';c.beginPath();c.moveTo(x0,y0);c.lineTo(x1,y1);c.lineWidth=w+3;c.strokeStyle='rgba(22,32,66,.75)';c.stroke();c.lineWidth=w;c.strokeStyle=fonce(col,.2);c.stroke();c.lineWidth=w*.5;c.strokeStyle=col;c.save();c.translate(-w*.14,-w*.14);c.stroke();c.restore()}
 function dessineBut(c,m,i,avant,t){
   const h=m.hBut[i];if(!avant){c.lineWidth=2;c.strokeStyle='rgba(255,255,255,.3)';c.beginPath();c.moveTo(i?TL-1:1,SOL-h-TOIT-4);c.lineTo(i?TL-1:1,-400);c.stroke()}
-  if((m.filet[i]||0)<.01&&(h===HBUT||h===HGRAND)){const g=m.grand[i]>0,o={hBut:[h,h],grand:[+g,+g],filet:[0,0]};return pose(c,cuit('but'+i+avant+h+g,i?TL-PROF-18:-14,SOL-h-TOIT-24,PROF+32,h+TOIT+48,finesse(V.K),c=>butVif(c,o,i,avant,0)))}
+  if((m.filet[i]||0)<.01&&!m.pousse?.[i]&&(h===HBUT||h===HGRAND)){const g=m.grand[i]>0,o={hBut:[h,h],grand:[+g,+g],filet:[0,0]};return pose(c,cuit('but'+i+avant+h+g,i?TL-PROF-18:-14,SOL-h-TOIT-24,PROF+32,h+TOIT+48,finesse(V.K),c=>butVif(c,o,i,avant,0)))}
   butVif(c,m,i,avant,t);
 }
 function butVif(c,m,i,avant,t){
-  const h=SOL-m.hBut[i],X=x=>i?TL-x:x,g=m.grand[i]>0||m.hBut[i]>HBUT+5,f=m.filet[i]||0,fy=m.filetY?m.filetY[i]:SOL-80,dy=avant?9:-13,col=g?OR:'#ffffff';
-  const fond=y=>26-24*f*Math.exp(-(((y-fy)/62)**2))+Math.sin(t*26+y*.03)*3*f,haut=x=>h-TOIT*(1-x/PROF);
+  const h=SOL-m.hBut[i],X=x=>i?TL-x:x,g=m.grand[i]>0||m.hBut[i]>HBUT+5,f=m.filet[i]||0,pj=m.pousse?.[i]||0,fy=m.filetY?m.filetY[i]:SOL-80,dy=avant?9:-13,col=g?OR:'#ffffff';
+  const fond=y=>26-Math.max(24*f*Math.exp(-(((y-fy)/62)**2)),25*pj*Math.exp(-(((y-SOL+72)/70)**2)))+Math.sin(t*26+y*.03)*3*f,haut=x=>h-TOIT*(1-x/PROF);
   c.save();c.lineCap='round';c.lineJoin='round';
   const maille=(d,al)=>{c.lineWidth=1.8;c.strokeStyle=`rgba(255,255,255,${al})`;c.beginPath();
     for(let j=0;j<=5;j++){const x0=j/5;for(let y=0;y<=8;y++){const Y=lerp(haut(lerp(8,PROF,x0)),SOL,y/8),x=lerp(fond(Y),PROF,x0);y?c.lineTo(X(x),Y+d):c.moveTo(X(x),Y+d)}}
@@ -1665,7 +1689,7 @@ function vignette(id){
   const D=Object.create(Decor);Object.assign(D,{id,gy:610});c.save();const w0=V.W;V.W=1280;D.vie(c,3.4,null);V.W=w0;c.restore();
   for(const[y,dec,x0=0,w=1280]of rangs)for(let i=0;i<w/50;i++)if(r()>.1)spr(c,r()*32|0,x0+(i+dec)*50-30,y-34);
   c.translate(0,50);const q=document.createElement('canvas');q.width=1280;q.height=60;peintPanneaux(q.getContext('2d'),1280,id==='nuit');c.drawImage(q,0,482);
-  const m={hBut:[HBUT,HBUT],grand:[0,0],filet:[0,0]};for(const i of[0,1]){butVif(c,m,i,false,0);butVif(c,m,i,true,0)}
+  const tl=TL;TL=1280;const m={hBut:[HBUT,HBUT],grand:[0,0],filet:[0,0]};for(const i of[0,1]){butVif(c,m,i,false,0);butVif(c,m,i,true,0)}TL=tl;
   return cv;
 }
 function imageMode(c,mode,w,h,t,k){
